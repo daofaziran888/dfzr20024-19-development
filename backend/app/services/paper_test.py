@@ -43,6 +43,20 @@ class PaperTestService(BaseModuleService):
         rows.append(entry)
         return entry, []
 
+    def _run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
+        """通用状态流转后，把「撤回记录」传播到批量抽检移送单的冲突办理。"""
+        entry, message = super()._run_action(entry_id, action)
+        if entry is not None and action == "撤回记录":
+            # 延迟导入避免服务注册表与抽检领域之间的循环导入。
+            from app.sampling import sampling_service
+
+            sampling_service.propagate_withdrawal(
+                int(entry["id"]),
+                operator=str(entry.get("撤回人") or "复核员"),
+                reason=str(entry.get("撤回原因") or "检测记录被撤回，关联抽检移送页进入待复核接续"),
+            )
+        return entry, message
+
     def domain_snapshot(self) -> dict[str, Any]:
         rows = store.rows(self.MODULE)
         by_status = {

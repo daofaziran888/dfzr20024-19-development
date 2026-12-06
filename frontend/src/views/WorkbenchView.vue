@@ -28,6 +28,8 @@
       </span>
     </p>
 
+    <PaperSamplingPanel v-if="meta.key === 'paper_test'" />
+
     <form class="filter-bar" @submit.prevent="reload">
       <label v-for="field in filterFields" :key="field" class="filter-item">
         <span>{{ field }}</span>
@@ -104,6 +106,8 @@ import {
   runAction as applyAction,
 } from '@/api/backend-service'
 import type { EntryRow } from '@/data/types'
+import PaperSamplingPanel from '@/paper/PaperSamplingPanel.vue'
+import { bumpSampling } from '@/paper/sampling-bus'
 
 const props = defineProps<{ moduleKey: string }>()
 const meta = moduleMeta(props.moduleKey)
@@ -170,6 +174,10 @@ async function runAction(action: string, row: EntryRow) {
   try {
     const result = await applyAction(meta.key, Number(row.id), action)
     if (!result.ok) throw new Error(result.message)
+    if (meta.key === 'paper_test' && action === '撤回记录') {
+      // 通用列表上的撤回同样会触发后端冲突传播，通知抽检面板刷新移送状态。
+      bumpSampling()
+    }
     await reload()
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '操作失败'
